@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { APP_NAME } from "./config.ts";
+import { ancestralCheckpointExtension } from "./core/checkpoints/extension.ts";
 import { configureHttpDispatcher } from "./core/http-dispatcher.ts";
 import { main } from "./main.ts";
 
@@ -9,4 +10,4 @@ process.emitWarning = (() => {}) as typeof process.emitWarning;
 
 configureHttpDispatcher();
 
-main(["--mode", "rpc", ...process.argv.slice(2)]);
+main(["--mode", "rpc", ...process.argv.slice(2)], { extensionFactories: [ancestralCheckpointExtension] });

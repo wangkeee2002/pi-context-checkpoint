@@ -682,6 +682,10 @@ export class ExtensionRunner {
 				runner.assertActive();
 				return runner.getSystemPromptFn();
 			},
+			navigateTree: (targetId, options) => {
+				runner.assertActive();
+				return runner.navigateTreeHandler(targetId, options);
+			},
 		};
 	}
 
@@ -708,10 +712,6 @@ export class ExtensionRunner {
 		context.fork = (entryId, options) => {
 			this.assertActive();
 			return this.forkHandler(entryId, options);
-		};
-		context.navigateTree = (targetId, options) => {
-			this.assertActive();
-			return this.navigateTreeHandler(targetId, options);
 		};
 		context.switchSession = (sessionPath, options) => {
 			this.assertActive();

@@ -1,99 +1,142 @@
-<p align="center">
-  <a href="https://pi.dev">
-    <img alt="pi logo" src="https://pi.dev/logo-auto.svg" width="128">
-  </a>
-</p>
-<p align="center">
-  <a href="https://discord.com/invite/3cU7Bz4UPx"><img alt="Discord" src="https://img.shields.io/badge/discord-community-5865F2?style=flat-square&logo=discord&logoColor=white" /></a>
-  <a href="https://www.npmjs.com/package/@earendil-works/pi-coding-agent"><img alt="npm" src="https://img.shields.io/npm/v/@earendil-works/pi-coding-agent?style=flat-square" /></a>
-</p>
+# Pi Context Checkpoint
 
-> New issues and PRs from new contributors are auto-closed by default. Maintainers review auto-closed issues daily. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Autonomous agent context management and recovery powered by Pi Session Trees and Git checkpoints.
 
-# Pi Agent Harness
+This project extends the [Pi coding agent](https://github.com/earendil-works/pi) with a checkpoint system that lets an agent preserve useful states, recognize abandoned approaches, and return to an earlier conversation and workspace state without carrying the entire failed path forward.
 
-This is the home of the Pi agent harness project including our self extensible coding agent.
+## Highlights
 
-* **[@earendil-works/pi-coding-agent](packages/coding-agent)**: Interactive coding agent CLI
-* **[@earendil-works/pi-agent-core](packages/agent)**: Agent runtime with tool calling and state management
-* **[@earendil-works/pi-ai](packages/ai)**: Unified multi-provider LLM API (OpenAI, Anthropic, Google, …)
+- **Session-aware recovery**: checkpoints are attached to ancestor nodes in Pi's Session Tree, so recovery rewinds both the conversation branch and the working tree.
+- **Git-backed workspace snapshots**: tracked, staged, unstaged, and non-ignored untracked files are captured in hidden Git refs without creating user-facing commits.
+- **Two checkpoint lifetimes**:
+  - `local` checkpoints support experimentation inside one ReAct loop.
+  - `turn` checkpoints are created automatically after completed agent runs and support recovery across user turns.
+- **Agent-directed policy**: a bundled skill teaches the agent when to checkpoint, inspect history, or abandon an invalid path.
+- **Ancestor-only restoration**: the agent can only move backward along the active branch; sibling and descendant jumps are intentionally excluded.
 
-To learn more about Pi:
+## Agent Tools
 
-* [Visit pi.dev](https://pi.dev), the project website with demos
-* [Read the documentation](https://pi.dev/docs/latest), but you can also ask the agent to explain itself
+The extension adds three tools to Pi:
 
-## All Packages
+### `create_checkpoint`
 
-| Package | Description |
-|---------|-------------|
-| **[@earendil-works/pi-ai](packages/ai)** | Unified multi-provider LLM API (OpenAI, Anthropic, Google, etc.) |
-| **[@earendil-works/pi-agent-core](packages/agent)** | Agent runtime with tool calling and state management |
-| **[@earendil-works/pi-coding-agent](packages/coding-agent)** | Interactive coding agent CLI |
-| **[@earendil-works/pi-tui](packages/tui)** | Terminal UI library with differential rendering |
+Creates a local checkpoint at a meaningful decision boundary.
 
-For Slack/chat automation and workflows see [earendil-works/pi-chat](https://github.com/earendil-works/pi-chat).
+```json
+{
+  "note": "Authentication flow analyzed; implementation has not started"
+}
+```
 
-## Permissions & Containerization
+### `list_checkpoints`
 
-Pi does not include a built-in permission system for restricting filesystem, process, network, or credential access. By default, it runs with the permissions of the user and process that launched it.
+Returns the checkpoints currently eligible for restoration. The response reports either `turn` or `local` mode depending on the current lifecycle stage.
 
-If you need stronger boundaries, containerize or sandbox Pi. See [packages/coding-agent/docs/containerization.md](packages/coding-agent/docs/containerization.md) for three patterns:
+### `restore_checkpoint`
 
-- **Gondolin extension**: keep `pi` and provider auth on the host while routing built-in tools and `!` commands into a local Linux micro-VM.
-- **Plain Docker**: run the whole `pi` process in a local container for simple isolation.
-- **OpenShell**: run the whole `pi` process in a policy-controlled sandbox.
+Restores a checkpoint returned by `list_checkpoints`.
 
-## Contributing
+```json
+{
+  "checkpoint_id": "cp_12ab34cd"
+}
+```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines and [AGENTS.md](AGENTS.md) for project-specific rules (for both humans and agents).  Longer term plans for Pi can also be found in [RFCs](https://rfc.earendil.com/keyword/pi/).
+Pi summarizes useful discoveries from the abandoned branch, navigates to the checkpoint's Session Tree node, restores the Git snapshot, removes later checkpoints, and starts a continuation turn.
+
+## Example
+
+```text
+User: Analyze the authentication module.
+Agent: ...analysis of approach A...
+       [automatic turn checkpoint]
+
+User: That was the wrong module. Analyze the authorization module instead.
+Agent: Detects that the previous turn is invalid
+       -> list_checkpoints
+       -> restore_checkpoint
+       -> continues from the earlier state with the corrected request
+```
+
+Within a single task, the same mechanism can preserve an analysis result before risky implementation work:
+
+```text
+inspect code -> establish design -> create_checkpoint -> implement
+                                                |
+                                   restore if the approach fails
+```
+
+## How It Works
+
+```mermaid
+flowchart LR
+    U[User request] --> A[Agent loop]
+    A --> L[Local checkpoints]
+    A --> T[Automatic turn checkpoint]
+    U2[Next user request] --> D{Reject earlier work?}
+    D -->|No| A2[Continue normally]
+    D -->|Yes| V[List eligible ancestors]
+    V --> R[Restore Session Tree + Git snapshot]
+    R --> A2
+```
+
+Checkpoint metadata is stored separately from the conversation under Git's internal directory. Workspace snapshots use hidden refs under `refs/pi-checkpoints/`; they do not modify the current branch or add commits to project history.
+
+## Build and Run
+
+Requirements:
+
+- Node.js 22.19 or later
+- Git
+
+Install dependencies and build:
+
+```bash
+git clone https://github.com/wangkeee2002/pi-context-checkpoint.git
+cd pi-context-checkpoint
+npm install --ignore-scripts
+npm run build
+```
+
+Run the modified Pi inside another Git repository:
+
+```bash
+cd /path/to/your-project
+node /path/to/pi-context-checkpoint/packages/coding-agent/dist/cli.js
+```
+
+The three checkpoint tools and the `checkpoint-workflow` skill are loaded automatically in both CLI and RPC modes.
 
 ## Development
 
 ```bash
-npm install --ignore-scripts  # Install all dependencies without running lifecycle scripts
-npm run build        # Build all packages
-npm run check        # Lint, format, and type check
-./test.sh            # Run tests (skips LLM-dependent tests without API keys)
-./pi-test.sh         # Run pi from sources (can be run from any directory)
+npm run check
+
+cd packages/coding-agent
+node node_modules/vitest/dist/cli.js --run \
+  test/checkpoint-extension.test.ts \
+  test/checkpoint-git-snapshot.test.ts \
+  test/checkpoint-session.test.ts \
+  test/checkpoint-store.test.ts \
+  test/suite/checkpoint-turn.test.ts
 ```
 
-## Supply-chain hardening
+Core implementation:
 
-We treat npm dependency changes as reviewed code changes.
+- `packages/coding-agent/src/core/checkpoints/extension.ts`
+- `packages/coding-agent/src/core/checkpoints/git-snapshot.ts`
+- `packages/coding-agent/src/core/checkpoints/session.ts`
+- `packages/coding-agent/src/core/checkpoints/store.ts`
+- `packages/coding-agent/src/core/checkpoints/skill/SKILL.md`
 
-- Direct external dependencies are pinned to exact versions. Internal workspace packages remain version-ranged.
-- `.npmrc` sets `save-exact=true` and `min-release-age=2` to avoid same-day dependency releases during npm resolution.
-- `package-lock.json` is the dependency ground truth. Pre-commit blocks accidental lockfile commits unless `PI_ALLOW_LOCKFILE_CHANGE=1` is set.
-- `npm run check` verifies pinned direct deps, native TypeScript import compatibility, and the generated coding-agent shrinkwrap.
-- The published CLI package includes `packages/coding-agent/npm-shrinkwrap.json`, generated from the root lockfile, to pin transitive deps for npm users.
-- Release smoke tests use `npm run release:local` to build, pack, and create isolated npm and Bun installs outside the repo before tagging a release.
-- Local release installs, documented npm installs, and `pi update --self` use `--ignore-scripts` where supported.
-- CI installs with `npm ci --ignore-scripts`, and a scheduled GitHub workflow runs `npm audit --omit=dev` plus `npm audit signatures --omit=dev`.
-- Shrinkwrap generation has an explicit allowlist for dependency lifecycle scripts; new lifecycle-script deps fail checks until reviewed.
+## Safety and Limitations
 
-## Share your OSS coding agent sessions
+- The working directory must be a Git repository with at least one commit.
+- Restoring a checkpoint never rewrites committed history and is rejected if `HEAD` changed after snapshot creation.
+- Unmerged index entries and submodules are not supported by this implementation.
+- Checkpoints cannot undo external side effects such as deployments, database writes, messages, or remote API operations.
+- Recovery is restricted to ancestors of the active Session Tree branch.
 
-If you use Pi or other coding agents for open source work, please share your sessions.
+## Upstream and License
 
-Public OSS session data helps improve coding agents with real-world tasks, tool use, failures, and fixes instead of toy benchmarks.
-
-For the full explanation, see [this post on X](https://x.com/badlogicgames/status/2037811643774652911).
-
-To publish sessions, use [`badlogic/pi-share-hf`](https://github.com/badlogic/pi-share-hf). Read its README.md for setup instructions. All you need is a Hugging Face account, the Hugging Face CLI, and `pi-share-hf`.
-
-You can also watch [this video](https://x.com/badlogicgames/status/2041151967695634619), where I show how I publish my `pi-mono` sessions.
-
-I regularly publish my own `pi-mono` work sessions here:
-
-- [badlogicgames/pi-mono on Hugging Face](https://huggingface.co/datasets/badlogicgames/pi-mono)
-
-## License
-
-MIT
-
-<p align="center">
-  <a href="https://pi.dev">pi.dev</a> domain graciously donated by
-  <br /><br />
-  <a href="https://exe.dev"><img src="packages/coding-agent/docs/images/exy.png" alt="Exy mascot" width="48" /><br />exe.dev</a>
-</p>
+Built on [earendil-works/pi](https://github.com/earendil-works/pi). The upstream project and this derivative are distributed under the MIT License; see [LICENSE](LICENSE).

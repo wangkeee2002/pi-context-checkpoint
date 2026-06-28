@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added Git-backed local and automatic cross-turn checkpoints with `create_checkpoint`, `list_checkpoints`, and `restore_checkpoint` tools.
+
 ### Fixed
 
 - Fixed `--session` and `SessionManager.open()` to reject non-empty invalid session files without overwriting them ([#6002](https://github.com/earendil-works/pi/issues/6002)).

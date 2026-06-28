@@ -1031,7 +1031,7 @@ pi.on("before_agent_start", (event, ctx) => {
 
 ## ExtensionCommandContext
 
-Command handlers receive `ExtensionCommandContext`, which extends `ExtensionContext` with session control methods. These are only available in commands because they can deadlock if called from event handlers.
+Command handlers receive `ExtensionCommandContext`, which extends `ExtensionContext` with session replacement methods. Replacing the active session is only available in commands because it can invalidate an event handler's context or deadlock while an agent turn is active.
 
 ### ctx.getSystemPromptOptions()
 
@@ -1121,6 +1121,8 @@ Options:
 ### ctx.navigateTree(targetId, options?)
 
 Navigate to a different point in the session tree:
+
+Unlike the session replacement methods, `navigateTree()` is also available on `ExtensionContext` for tools and event handlers. Only await it from an idle-safe boundary such as `agent_end`; calling it while a turn or another session transition is active can deadlock or invalidate the state being processed.
 
 ```typescript
 const result = await ctx.navigateTree("entry-id-456", {

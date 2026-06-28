@@ -852,16 +852,17 @@ describe("ExtensionRunner", () => {
 	});
 
 	describe("command context", () => {
-		it("passes fork options through to the bound handler", async () => {
+		it("passes session actions through to command and event contexts", async () => {
 			const runtime = createExtensionRuntime();
 			const runner = new ExtensionRunner([], runtime, tempDir, sessionManager, modelRegistry);
 			const fork = vi.fn(async () => ({ cancelled: false }));
+			const navigateTree = vi.fn(async () => ({ cancelled: false }));
 
 			runner.bindCommandContext({
 				waitForIdle: async () => {},
 				newSession: async () => ({ cancelled: false }),
 				fork,
-				navigateTree: async () => ({ cancelled: false }),
+				navigateTree,
 				switchSession: async () => ({ cancelled: false }),
 				reload: async () => {},
 			});
@@ -872,6 +873,9 @@ describe("ExtensionRunner", () => {
 
 			await commandContext.fork("entry-2", { position: "at" });
 			expect(fork).toHaveBeenLastCalledWith("entry-2", { position: "at" });
+
+			await runner.createContext().navigateTree("entry-3", { summarize: true });
+			expect(navigateTree).toHaveBeenCalledWith("entry-3", { summarize: true });
 		});
 	});
 

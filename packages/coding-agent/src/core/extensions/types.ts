@@ -330,11 +330,19 @@ export interface ExtensionContext {
 	compact(options?: CompactOptions): void;
 	/** Get the current effective system prompt. */
 	getSystemPrompt(): string;
+	/**
+	 * Navigate to another point in the current session tree.
+	 * Event handlers must only await this from an idle-safe boundary such as agent_end.
+	 */
+	navigateTree(
+		targetId: string,
+		options?: { summarize?: boolean; customInstructions?: string; replaceInstructions?: boolean; label?: string },
+	): Promise<{ cancelled: boolean }>;
 }
 
 /**
  * Extended context for command handlers.
- * Includes session control methods only safe in user-initiated commands.
+ * Includes session replacement methods only safe in user-initiated commands.
  */
 export interface ExtensionCommandContext extends ExtensionContext {
 	/** Get the current base system-prompt construction options. */
@@ -354,12 +362,6 @@ export interface ExtensionCommandContext extends ExtensionContext {
 	fork(
 		entryId: string,
 		options?: { position?: "before" | "at"; withSession?: (ctx: ReplacedSessionContext) => Promise<void> },
-	): Promise<{ cancelled: boolean }>;
-
-	/** Navigate to a different point in the session tree. */
-	navigateTree(
-		targetId: string,
-		options?: { summarize?: boolean; customInstructions?: string; replaceInstructions?: boolean; label?: string },
 	): Promise<{ cancelled: boolean }>;
 
 	/** Switch to a different session file. */

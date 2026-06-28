@@ -1718,6 +1718,10 @@ export class InteractiveMode {
 				})();
 			},
 			getSystemPrompt: () => this.session.systemPrompt,
+			navigateTree: async (targetId, options) => {
+				const result = await this.session.navigateTree(targetId, options);
+				return { cancelled: result.cancelled };
+			},
 		});
 
 		// Set up the extension shortcut handler on the default editor
